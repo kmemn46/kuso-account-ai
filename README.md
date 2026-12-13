@@ -74,9 +74,17 @@ graph TB
         Furl3[Lambda関数URL: ストリーム用]:::app3
         Lambda3_CRUD[Lambda: 履歴CRUD用]:::app3
         DDB3[(DynamoDB: 会話履歴永続化)]:::app3
-        
+        S3_Docs[(S3: ドキュメント格納)]:::app3
+        Lambda3_Sync[Lambda: 自動同期]:::app3
+        KB3[Bedrock Knowledge Base]:::app3
+        S3Vec3[(Amazon S3 Vectors)]:::app3
+
         Furl3 <-->|履歴読み込み| DDB3
         Lambda3_CRUD <-->|履歴一覧・削除等| DDB3
+        S3_Docs -->|S3 Event| Lambda3_Sync
+        Lambda3_Sync -->|StartIngestionJob| KB3
+        KB3 <-->|ベクトル格納・検索| S3Vec3
+        Furl3 <-->|RAG検索 Retrieve| KB3
     end
 
     %% -------------------------------------------------------
@@ -149,13 +157,20 @@ graph TB
 
     </details>
 
-### 3. 高機能AIチャット（Lambda関数URL ➔ ストリーム配信 ＋ DynamoDB）
-- **概要:** 過去の文脈を記憶し、スムーズな対話ができる王道のAIチャット。
-- **技術的見どころ:** 履歴のCRUD操作（削除や一覧取得）はCognito Authorizerを挟んだ安全なAPI Gateway経由で行い、メインのチャット対話のみをLambda関数URLによるストリームに流す「単一責任の原則」に基づいた実装。
+### 3. ハイブリッドAIチャット（会話履歴永続化 ＋ 低コストRAG）（Lambda関数URL ➔ ストリーム配信 ＋ DynamoDB）
+- **概要:** 過去の文脈を記憶し、ドキュメント検索（RAG）をUI上のトグルスイッチ一つでシームレスに切り替えられる実践的なAIチャット。
+- **技術的見どころ:** 履歴のCRUD操作（削除や一覧取得）はCognito Authorizerを挟んだ安全なAPI Gateway経由で行い、メインのチャット対話のみをLambda関数URLによるストリームに流す「単一責任の原則」に基づいた実装。ベクトルストアにAmazon S3 Vectors を採用し、コスト最適化とスケーラビリティを両立。
     <details>
     <summary>実際の動作の様子を見る（クリックで展開）</summary>
 
-    ![App Demo](./docs/app3-demo.gif) 
+    ![App Demo](./docs/app3-demo.gif)
+
+    </details>
+
+    <details>
+    <summary>RAGモードのキャプチャ（クリックで展開）</summary>
+
+    ![App Demo](./docs/app3-rag-demo.png)
 
     </details>
 

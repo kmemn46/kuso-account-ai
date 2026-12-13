@@ -11,6 +11,7 @@
     "aws-jwt-verify": "^4.0.0"
   },
   "devDependencies": {
+    "@aws-sdk/client-bedrock-agent-runtime": "^3.1189.0",
     "@types/aws-lambda": "^8.10.133",
     "@types/node": "^24.10.1",
     "typescript": "^5"

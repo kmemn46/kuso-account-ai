@@ -1,0 +1,12 @@
+{
+  "name": "sync-knowledge-base-lambda",
+  "version": "1.0.0",
+  "description": "Event-driven Lambda for automated synchronization",
+  "main": "index.ts",
+  "devDependencies": {
+    "@aws-sdk/client-bedrock-agent": "^3.1189.0",
+    "@types/aws-lambda": "^8.10.133",
+    "@types/node": "^24.10.1",
+    "typescript": "^5"
+  }
+}

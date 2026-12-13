@@ -52,6 +52,9 @@ export default function ChatPage() {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     };
 
+    // RAGモードのON/OFF状態
+    const [useRag, setUseRag] = useState<boolean>(false);
+
     useEffect(() => {
         scrollToBottom();
     }, [messages]);
@@ -236,7 +239,7 @@ export default function ChatPage() {
             }
 
             // 送信するJSONデータを作成
-            const bodyString = JSON.stringify({ sessionId: activeSessionId, userMessage: currentMessage });
+            const bodyString = JSON.stringify({ sessionId: activeSessionId, userMessage: currentMessage, useRag });
 
             // リクエストボディのSHA-256ハッシュを計算する
             const contentSha256 = await calculateSha256(bodyString);
@@ -508,6 +511,38 @@ export default function ChatPage() {
                     )
                     }
                     < div ref={messagesEndRef} />
+                </div>
+
+                {/* RAGモード切り替えトグルバー */}
+                <div className="w-full max-w-4xl mx-auto mt-6 mb-3 flex items-center justify-between px-4 py-2.5 bg-white/10 backdrop-blur-md border border-white/15 rounded-xl">
+                    <div className="flex items-center space-x-2">
+                        <span className="text-base">{useRag ? '📚' : '💬'}</span>
+                        <div>
+                            <span className="text-sm font-medium text-white">
+                                {useRag ? '社内ナレッジ検索（RAG）モード' : '通常チャットモード'}
+                            </span>
+                            <p className="text-xs text-indigo-200/70">
+                                {useRag
+                                    ? 'S3 Vectors / Knowledge Base の登録ドキュメントを根拠に回答します'
+                                    : '汎用的なAIアシスタントとして対話します'}
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* トグルスイッチボタン */}
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={useRag}
+                        onClick={() => setUseRag(!useRag)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${useRag ? 'bg-purple-500' : 'bg-white/20'
+                            }`}
+                    >
+                        <span
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${useRag ? 'translate-x-5' : 'translate-x-0'
+                                }`}
+                        />
+                    </button>
                 </div>
 
                 {/* 入力フォームエリア */}
