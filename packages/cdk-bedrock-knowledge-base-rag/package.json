@@ -1,0 +1,13 @@
+{
+  "name": "cdk-bedrock-knowledge-base-rag",
+  "version": "1.0.0",
+  "main": "dist/bedrock-knowledge-base-rag-construct.js",
+  "types": "dist/bedrock-knowledge-base-rag-construct.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "peerDependencies": {
+    "aws-cdk-lib": "^2.273.0",
+    "constructs": "^10.8.1"
+  }
+}

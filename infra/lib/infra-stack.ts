@@ -133,7 +133,7 @@ export class InfraStack extends cdk.Stack {
       description: `Cognito User Pool Client ID for ${envName} environment`,
     });
 
-    // // アプリ1、3、4用
+    // アプリ1、3、4用
     // Api Gatewayのエンドポイント
     new cdk.CfnOutput(this, 'HttpApiURL', {
       value: `${auth.httpApi.apiEndpoint}/${auth.stage.stageName}`,

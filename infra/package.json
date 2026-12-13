@@ -23,6 +23,7 @@
     "cdk-ai-backend": "file:../packages/cdk-ai-backend",
     "cdk-s3-cloudfront": "file:../packages/cdk-s3-cloudfront",
     "cdk-bedrock-guardrail": "file:../packages/cdk-bedrock-guardrail",
+    "cdk-bedrock-knowledge-base-rag": "file:../packages/cdk-bedrock-knowledge-base-rag",
     "aws-cdk-lib": "^2.273.0",
     "constructs": "^10.8.1"
   }

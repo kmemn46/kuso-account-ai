@@ -1,5 +1,6 @@
 import { getParameter } from '@aws-lambda-powertools/parameters/ssm';
 import { BedrockRuntimeClient, ConverseStreamCommand } from '@aws-sdk/client-bedrock-runtime';
+import { BedrockAgentRuntimeClient, RetrieveCommand } from '@aws-sdk/client-bedrock-agent-runtime';
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
@@ -20,6 +21,7 @@ const frontendUrl = process.env.FRONTEND_URL || '*';
 
 const jwtVerifier = CognitoJwtVerifier.create({ userPoolId, tokenUse: 'access', clientId }); //JWTトークンバリデータの初期化
 const bedrockClient = new BedrockRuntimeClient({ region });    // Bedrock Runtime クライアントの初期化
+const agentRuntimeClient = new BedrockAgentRuntimeClient({ region });
 const dynamoClient = new DynamoDBClient({ region });           // DynamoDB クライアントの初期化
 const docClient = DynamoDBDocumentClient.from(dynamoClient);   // DynamoDB クライアントのラッパー
 
@@ -28,6 +30,50 @@ const TABLE_NAME = process.env.TABLE_NAME || "";
 
 const guardrailIdentifier = process.env.GUARDRAIL_ID || "";
 const guardrailVersion = process.env.GUARDRAIL_VERSION || "";
+
+// RAG検索を実行して、コンテキスト文字列と出典ファイル名リストを返すヘルパー
+async function retrieveKnowledge(query: string): Promise<{ contextText: string; sources: string[] }> {
+    const knowledgeBaseId = process.env.KNOWLEDGE_BASE_ID;
+    if (!knowledgeBaseId) {
+        return { contextText: '', sources: [] };
+    }
+
+    const command = new RetrieveCommand({
+        knowledgeBaseId,
+        retrievalQuery: { text: query },
+        retrievalConfiguration: {
+            vectorSearchConfiguration: {
+                numberOfResults: 3, // 関連度の高い上位3チャンクを取得
+            },
+        },
+    });
+
+    const response = await agentRuntimeClient.send(command);
+    const results = response.retrievalResults || [];
+    if (results.length === 0) {
+        return { contextText: '', sources: [] };
+    }
+
+    // チャンク本文の結合
+    const contextText = results
+        .map((item, idx) => `[参考情報 ${idx + 1}]\n${item.content?.text || ''}`)
+        .join('\n\n');
+
+    // 出典ファイル名（s3://bucket/filename.md → filename.md）の抽出・重複排除
+    const sourceSet = new Set<string>();
+    for (const item of results) {
+        const uri = item.location?.s3Location?.uri;
+        if (uri) {
+            const fileName = uri.split('/').pop() || uri;
+            sourceSet.add(fileName);
+        }
+    }
+
+    return {
+        contextText,
+        sources: Array.from(sourceSet),
+    };
+}
 
 export const handler = awslambda.streamifyResponse(
     async (event: APIGatewayProxyEventV2, responseStream: NodeJS.WritableStream, context: Context) => {
@@ -76,6 +122,7 @@ export const handler = awslambda.streamifyResponse(
             const body = event.body ? JSON.parse(event.body) : {};
             const sessionId = body.sessionId;
             const userMessage = body.userMessage;
+            const useRag = body.useRag;
             const userId = payloadJwt.sub;
 
             if (!sessionId || !userMessage) {
@@ -100,6 +147,26 @@ export const handler = awslambda.streamifyResponse(
                 },
             };
             const stream = awslambda.HttpResponseStream.from(responseStream as any, httpResponseMetadata);
+
+            let finalPrompt = userMessage;
+            let sources: string[] = [];
+
+            // RAGモードが ON の場合のみ検索を実行してプロンプトに注入
+            if (useRag) {
+                const retrieved = await retrieveKnowledge(userMessage);
+                sources = retrieved.sources;
+
+                if (retrieved.contextText) {
+                    finalPrompt = `以下の【参考情報】のみを根拠にして、ユーザーの質問に正確に回答してください。
+参考情報に記載がない場合は、「提供された社内ドキュメントには該当する情報が見つかりませんでした」と正直に答えてください。
+
+【参考情報】
+${retrieved.contextText}
+
+【ユーザーの質問】
+${userMessage}`;
+                }
+            }
 
             // DynamoDBから過去の会話履歴を取得
             const queryResponse = await docClient.send(
@@ -126,7 +193,7 @@ export const handler = awslambda.streamifyResponse(
             const chronologicalMessages = historyMessages.reverse();
 
             // 今回の新しいユーザーの質問を末尾に追加する
-            chronologicalMessages.push({ role: "user", content: userMessage });
+            chronologicalMessages.push({ role: "user", content: finalPrompt });
 
             // Converse API用のメッセージ形式に組み立てる
             const bedrockMessages = chronologicalMessages.map((msg) => ({
@@ -180,6 +247,12 @@ export const handler = awslambda.streamifyResponse(
                         console.warn('Guardrail intervened and blocked the content.');
                     }
                 }
+            }
+
+            // ストリーミング完了後、RAGモードかつ出典がある場合は末尾に参照元を追記
+            if (useRag && sources.length > 0) {
+                const sourceText = `\n\n---\n📚 参照ドキュメント: ${sources.join(', ')}`;
+                stream.write(`data: ${JSON.stringify({ text: sourceText })}\n\n`);
             }
 
             // すべての書き込みが終わったらストリームを閉じる

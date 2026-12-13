@@ -11,6 +11,7 @@ import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { BedrockGuardrailConstruct } from 'cdk-bedrock-guardrail';
+import { BedrockKnowledgeBaseRagConstruct } from 'cdk-bedrock-knowledge-base-rag';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -291,6 +292,14 @@ export class ChatApiConstruct extends Construct {
         // 権限の付与
         chatTable.grantReadWriteData(deleteSessionLambda);
 
+        // ==================================================
+        // RAG を作る
+        // ==================================================
+        const ragConstruct = new BedrockKnowledgeBaseRagConstruct(this, 'LowCostRag', { envName, removalPolicy });
+
+        // チャット用Lambdaに環境変数を追加し、最小権限を付与
+        chatLambda.addEnvironment('KNOWLEDGE_BASE_ID', ragConstruct.knowledgeBaseId);
+        ragConstruct.grantRetrieve(chatLambda);
     }
 }
 
